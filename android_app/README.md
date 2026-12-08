@@ -34,3 +34,4 @@ SMS tracking is not implemented. Do not upload raw SMS or OTP content to Firebas
 ### Firebase AI Logic setup
 
 Enable Firebase AI Logic / Gemini Developer API in the Firebase project, confirm the Android app registration, configure App Check (debug token for debug builds and Play Integrity for release builds), and verify quota/access before testing. AI categorisation requires internet access. The consent prompt explains which extracted fields are sent to Google Gemini. Redaction is best-effort; do not assume transaction narrations are anonymous.
+- If the regular PDF parser cannot read a bank-specific layout, an optional Gemini fallback can extract transaction rows from locally extracted PDF/OCR text. This requires a separate consent prompt; the original PDF bytes are not uploaded by this fallback. Review the extracted dates, amounts and debit/credit direction carefully before import.
