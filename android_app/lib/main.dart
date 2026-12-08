@@ -384,6 +384,128 @@ Future<void> analyzePdfWithAi() async {
   }
 
 
+  Future<bool> askAiStatementExtractionConsent() async {
+    final consent = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('AI reading for this PDF'),
+        content: const Text(
+          'The normal PDF parser could not reliably identify the transaction table. To try AI extraction, Nexora will send extracted PDF text (which can include account details, transaction descriptions, dates and balances) to Google Gemini through Firebase AI Logic. The PDF file itself is not uploaded by this fallback. This may expose sensitive financial information to the AI service. Continue only if you consent.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel import'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.auto_awesome),
+            label: const Text('Send extracted text'),
+          ),
+        ],
+      ),
+    );
+    return consent == true;
+  }
+
+  Future<List<Txn>> extractTransactionsFromStatementTextWithAi(
+    String statementText,
+  ) async {
+    if (statementText.trim().isEmpty) {
+      throw Exception('No readable PDF text was available for AI extraction.');
+    }
+    if (statementText.length > 100000) {
+      throw Exception('This statement contains too much text for safe AI fallback. Try a shorter statement or split it by period.');
+    }
+
+    final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-2.5-flash');
+    final lines = statementText.split(RegExp(r'\\r?\\n'));
+    final chunks = <String>[];
+    var buffer = StringBuffer();
+    for (final line in lines) {
+      if (buffer.length + line.length > 9000 && buffer.isNotEmpty) {
+        chunks.add(buffer.toString());
+        buffer = StringBuffer();
+      }
+      buffer.writeln(line);
+    }
+    if (buffer.isNotEmpty) chunks.add(buffer.toString());
+
+    final found = <String, Txn>{};
+    for (var chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
+      final prompt = '''
+Read this extracted bank-statement text and extract ONLY transaction rows that are clearly present.
+Do not include opening/closing balances, summary totals, limits, account numbers, card numbers, UPI IDs, or statement metadata as transactions.
+Do not invent missing dates, amounts, narrations or debit/credit direction. Skip rows if the transaction amount or date is unclear.
+Return ONLY a JSON array. Each object must be:
+{"date":"DD/MM/YYYY","narration":"transaction description","type":"debit or credit","amount":123.45}
+Amounts must be positive numbers. Keep the original transaction narration concise. Do not return a balance field.
+If this text chunk has no clear transaction rows, return [].
+Statement text chunk ${chunkIndex + 1} of ${chunks.length}:
+${chunks[chunkIndex]}
+''';
+      final response = await model.generateContent([
+        Content.multi([TextPart(prompt)]),
+      ]);
+      final raw = response.text?.trim() ?? '';
+      final first = raw.indexOf('[');
+      final last = raw.lastIndexOf(']');
+      if (first < 0 || last <= first) {
+        throw Exception('AI could not return structured transaction rows. Try a clearer statement.');
+      }
+      final decoded = jsonDecode(raw.substring(first, last + 1));
+      if (decoded is! List) {
+        throw Exception('AI extraction response was not a transaction list.');
+      }
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final narration = (item['narration'] ?? '').toString().trim();
+        final rawDate = (item['date'] ?? '').toString().trim();
+        final rawType = (item['type'] ?? '').toString().toLowerCase();
+        final rawAmount = item['amount'];
+        final amount = rawAmount is num
+            ? rawAmount.toDouble()
+            : double.tryParse(rawAmount.toString().replaceAll(',', ''));
+        if (narration.isEmpty || amount == null || amount <= 0) continue;
+        final income = rawType == 'credit' || rawType == 'cr';
+        if (!income && rawType != 'debit' && rawType != 'dr') continue;
+
+        DateTime? date;
+        for (final pattern in ['dd/MM/yyyy','dd-MM-yyyy','dd.MM.yyyy','d/M/yy','yyyy-MM-dd','dd MMM yyyy']) {
+          try {
+            date = DateFormat(pattern).parseStrict(rawDate);
+            break;
+          } catch (_) {}
+        }
+        if (date == null) continue;
+
+        final normalized = narration.toLowerCase().replaceAll(RegExp(r'\\s+'), ' ').trim();
+        final fingerprint = '${DateFormat('yyyy-MM-dd').format(date)}|$normalized|${amount.toStringAsFixed(2)}|$income';
+        final id = 'ai_stmt_${base64Url.encode(utf8.encode(fingerprint)).replaceAll('=', '')}';
+        found.putIfAbsent(
+          id,
+          () => Txn(
+            id: id,
+            title: narration,
+            amount: amount,
+            date: date!,
+            income: income,
+            category: 'Review Required',
+            ledger: income ? 'Income Account' : 'Personal Expenses',
+            source: 'AI PDF extraction',
+            categorySource: 'AI extraction',
+            aiConfidence: 0.0,
+            needsReview: true,
+          ),
+        );
+      }
+    }
+    if (found.isEmpty) {
+      throw Exception('AI could not identify reliable transaction rows in this PDF.');
+    }
+    return found.values.toList();
+  }
+
 Future<bool> categorizeTransactionsWithAi(List<Txn> items) async {
     if (items.isEmpty) return true;
     final allowed = <String>{
@@ -537,6 +659,8 @@ Future<void> importFile() async {
 
     try {
       List<List<dynamic>> rows;
+      var extractedStatementText = '';
+      var aiExtractionUsed = false;
       final ext = (file.extension ?? '').toLowerCase();
       if (ext == 'csv') {
         rows = const CsvToListConverter(
@@ -561,20 +685,50 @@ Future<void> importFile() async {
           // OCR uses the picked bytes directly; a filesystem path is not required.
           extractedText = await extractScannedPdfText(bytes);
         }
+        extractedStatementText = extractedText;
         rows = parsePdf(extractedText);
       } else {
         throw Exception('Unsupported file');
       }
 
-      final parsed = parseRows(rows);
+      List<Txn> parsed;
+      try {
+        parsed = parseRows(rows);
+      } catch (_) {
+        parsed = [];
+      }
+      if (parsed.isEmpty && ext == 'pdf' && extractedStatementText.trim().isNotEmpty) {
+        final extractionConsent = await askAiStatementExtractionConsent();
+        if (!mounted) return;
+        if (!extractionConsent) return;
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const AlertDialog(
+            content: Row(
+              children: [
+                SizedBox(width: 24, height: 24, child: CircularProgressIndicator()),
+                SizedBox(width: 16),
+                Expanded(child: Text('Gemini is reading the statement and extracting transactions…')),
+              ],
+            ),
+          ),
+        );
+        try {
+          parsed = await extractTransactionsFromStatementTextWithAi(extractedStatementText);
+          aiExtractionUsed = true;
+        } finally {
+          if (mounted) Navigator.of(context, rootNavigator: true).pop();
+        }
+      }
       if (parsed.isEmpty) {
         throw Exception(
-          'No transactions detected. Check that the statement contains readable Date, Narration and Debit/Credit or Amount columns.',
+          'No transactions detected. Check the statement format or try a clearer PDF.',
         );
       }
       if (!mounted) return;
 
-      final useAi = await askAiCategorisationConsent();
+      final useAi = aiExtractionUsed ? true : await askAiCategorisationConsent();
       if (!mounted) return;
       if (useAi == true) {
         showDialog<void>(
