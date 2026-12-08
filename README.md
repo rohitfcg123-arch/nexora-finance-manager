@@ -43,3 +43,24 @@ The Flutter Android app lives in [`android_app/`](./android_app/). It is separat
 - [Android APK build workflow](./.github/workflows/nexora-android-apk.yml)
 
 The source includes Firebase email/password auth, user-scoped Firestore transactions, manual entry, and CSV/Excel plus best-effort text PDF import. Before production, register the Android app in Firebase and generate native FlutterFire configuration. Import formats vary by bank; inspect previews and verify every imported row. The Android app includes optional, permission-gated bank SMS tracking with an in-app disclosure before permission is requested; detection is best-effort and requires the app to be open for incoming-message listening. See the [Privacy Policy](./privacy-policy.html) before enabling SMS tracking. PDF password decryption is not implemented.
+
+## Android AI statement categorisation
+
+The Flutter Android app now offers Gemini-powered transaction categorisation during CSV, Excel, and PDF statement import.
+
+- The statement is first parsed locally (PDF text extraction with OCR fallback for scanned PDFs).
+- Before AI categorisation, Nexora asks for consent. Only extracted transaction date, debit/credit type, amount, and a partially redacted narration are sent to Google Gemini through Firebase AI Logic; the original statement file is not sent by this categorisation workflow.
+- AI returns a category and confidence score. Low-confidence or invalid results are marked Review Required.
+- Transaction amount, date, and debit/credit direction remain sourced from the local parser and are never overwritten by AI.
+- Imports can proceed with basic local rules if the user declines AI or AI is unavailable.
+- AI categories and confidence metadata are stored in the signed-in user's Firestore transaction record.
+
+### Firebase AI Logic setup
+
+1. In Firebase Console, open the Nexora project and enable Firebase AI Logic / Gemini Developer API.
+2. Confirm the Android app is registered in Firebase and that Firebase AI Logic is available to it.
+3. Configure Firebase App Check. The existing debug build uses the App Check debug provider; register the debug token for development. Release builds use Play Integrity and require its setup.
+4. Verify Firebase AI Logic access and quota settings before testing.
+5. Build and test with a small sample statement first. Check every parsed date, amount, debit/credit value, duplicate and AI category before relying on reports.
+
+AI categorisation sends transaction details to Google's AI service after explicit consent. Do not upload statements containing information you are not comfortable processing with that service. Narration redaction is best-effort and is not a guarantee of anonymisation.
