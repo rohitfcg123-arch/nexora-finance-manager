@@ -429,7 +429,7 @@ Future<void> analyzePdfWithAi() async {
       }
       buffer.writeln(line);
     }
-    if (buffer.isNotEmpty) chunks.add(buffer.toString());
+    if (buffer.length > 0) chunks.add(buffer.toString());
 
     final found = <String, Txn>{};
     for (var chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
