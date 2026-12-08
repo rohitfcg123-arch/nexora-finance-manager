@@ -527,7 +527,7 @@ Future<bool> categorizeTransactionsWithAi(List<Txn> items) async {
         final tx = batch[i];
         // Mask likely account/reference identifiers before sending narration to AI.
         final safeNarration = tx.title
-            .replaceAll(RegExp(r'\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b', caseSensitive: false), '[identifier]')
+            .replaceAll(RegExp(r'\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\b', caseSensitive: false), '[identifier]')
             .replaceAll(RegExp(r'\b\d{8,}\b'), '[number]');
         payload.add({
           'index': i,
