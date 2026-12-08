@@ -64,3 +64,4 @@ The Flutter Android app now offers Gemini-powered transaction categorisation dur
 5. Build and test with a small sample statement first. Check every parsed date, amount, debit/credit value, duplicate and AI category before relying on reports.
 
 AI categorisation sends transaction details to Google's AI service after explicit consent. Do not upload statements containing information you are not comfortable processing with that service. Narration redaction is best-effort and is not a guarantee of anonymisation.
+- If a PDF's normal parser cannot identify its transaction table, an optional AI fallback can extract rows from locally extracted PDF text. This fallback requires a separate explicit consent prompt and displays the extracted transactions for user review before import. It does not send the original PDF file.
