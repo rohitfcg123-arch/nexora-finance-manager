@@ -22,3 +22,15 @@ The current Firebase options are based on the supplied web config as a developme
 CSV/XLS/XLSX expects recognizable Date, Narration/Description/Particulars and Debit/Credit or Amount columns. PDF extraction depends on the bank layout and may not parse all statements. Scanned PDFs need OCR. Password-protected PDFs are not decrypted in this version; unlock a copy in a trusted PDF viewer first. Always verify dates, amounts, debit/credit direction, duplicates and categories before using imported data.
 
 SMS tracking is not implemented. Do not upload raw SMS or OTP content to Firebase.
+
+## Gemini AI statement categorisation
+
+- Statement imports (CSV, XLS/XLSX, text PDF and OCR-extracted scanned PDF) offer an explicit AI consent prompt.
+- If accepted, Nexora sends batches of up to 20 extracted transaction records to Gemini through Firebase AI Logic. It sends date, fixed debit/credit type, amount and a partially redacted narration, not the original statement file.
+- AI selects from Nexora's category list and returns a confidence score. Scores below 70%, missing classifications, or invalid categories become Review Required.
+- AI is not permitted to alter amount, date, or debit/credit direction. Basic local rules remain available when AI is declined or unavailable.
+- The transaction record stores category source, AI confidence and review status.
+
+### Firebase AI Logic setup
+
+Enable Firebase AI Logic / Gemini Developer API in the Firebase project, confirm the Android app registration, configure App Check (debug token for debug builds and Play Integrity for release builds), and verify quota/access before testing. AI categorisation requires internet access. The consent prompt explains which extracted fields are sent to Google Gemini. Redaction is best-effort; do not assume transaction narrations are anonymous.
