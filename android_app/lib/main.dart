@@ -354,7 +354,7 @@ Future<void> analyzePdfWithAi() async {
                 }
                 refresh(() { loading = true; error = null; });
                 try {
-                  final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-2.5-flash');
+                  final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-3.8-flash');
                   final response = await model.generateContent([
                     Content.multi([
                       InlineDataPart('application/pdf', bytes),
@@ -418,7 +418,7 @@ Future<void> analyzePdfWithAi() async {
       throw Exception('This statement contains too much text for safe AI fallback. Try a shorter statement or split it by period.');
     }
 
-    final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-2.5-flash');
+    final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-3.8-flash');
     final lines = statementText.split(RegExp(r'\r?\n'));
     final chunks = <String>[];
     var buffer = StringBuffer();
@@ -517,7 +517,7 @@ Future<bool> categorizeTransactionsWithAi(List<Txn> items) async {
       'Education','Entertainment','Subscriptions','Business Expense','Other',
       'Review Required',
     }.toList();
-    final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-2.5-flash');
+    final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-3.8-flash');
     var allBatchesSucceeded = true;
 
     for (var start = 0; start < items.length; start += 20) {
