@@ -40,10 +40,10 @@ class NexoraApp extends StatelessWidget {
  @override Widget build(BuildContext c)=>MaterialApp(title:'Nexora Finance Manager',debugShowCheckedModeBanner:false,theme:ThemeData(useMaterial3:true,colorScheme:ColorScheme.fromSeed(seedColor:green),scaffoldBackgroundColor:bg,appBarTheme:const AppBarTheme(backgroundColor:bg,foregroundColor:Color(0xFF17231E),elevation:0)),home:const AuthGate());
 }
 class Txn {
- Txn({this.id='',required this.title,required this.amount,required this.date,required this.income,required this.category,this.ledger='Personal Expenses',this.note='',this.source='Manual',this.categorySource='Manual',this.aiConfidence=1.0,this.needsReview=false});
- String id,title,category,ledger,note,source,categorySource; double amount,aiConfidence; DateTime date; bool income,needsReview;
- Map<String,dynamic> map()=>{'title':title,'amount':amount,'date':Timestamp.fromDate(date),'income':income,'category':category,'ledger':ledger,'note':note,'source':source,'categorySource':categorySource,'aiConfidence':aiConfidence,'needsReview':needsReview,'updatedAt':FieldValue.serverTimestamp()};
- factory Txn.doc(DocumentSnapshot<Map<String,dynamic>> d){final m=d.data()??{}; final dt=m['date']; return Txn(id:d.id,title:(m['title']??'Transaction').toString(),amount:(m['amount'] as num? ?? 0).toDouble(),date:dt is Timestamp?dt.toDate():DateTime.now(),income:m['income']==true,category:(m['category']??'Other').toString(),ledger:(m['ledger']??'Personal Expenses').toString(),note:(m['note']??'').toString(),source:(m['source']??'Manual').toString(),categorySource:(m['categorySource']??'Manual').toString(),aiConfidence:(m['aiConfidence'] as num? ?? 1).toDouble(),needsReview:m['needsReview']==true);}
+ Txn({this.id='',required this.title,required this.amount,required this.date,required this.income,required this.category,this.ledger='Personal Expenses',this.note='',this.source='Manual',this.categorySource='Manual',this.aiConfidence=1.0,this.aiSuggestedCategory='',this.needsReview=false});
+ String id,title,category,ledger,note,source,categorySource,aiSuggestedCategory; double amount,aiConfidence; DateTime date; bool income,needsReview;
+ Map<String,dynamic> map()=>{'title':title,'amount':amount,'date':Timestamp.fromDate(date),'income':income,'category':category,'ledger':ledger,'note':note,'source':source,'categorySource':categorySource,'aiConfidence':aiConfidence,'aiSuggestedCategory':aiSuggestedCategory,'needsReview':needsReview,'updatedAt':FieldValue.serverTimestamp()};
+ factory Txn.doc(DocumentSnapshot<Map<String,dynamic>> d){final m=d.data()??{}; final dt=m['date']; return Txn(id:d.id,title:(m['title']??'Transaction').toString(),amount:(m['amount'] as num? ?? 0).toDouble(),date:dt is Timestamp?dt.toDate():DateTime.now(),income:m['income']==true,category:(m['category']??'Other').toString(),ledger:(m['ledger']??'Personal Expenses').toString(),note:(m['note']??'').toString(),source:(m['source']??'Manual').toString(),categorySource:(m['categorySource']??'Manual').toString(),aiConfidence:(m['aiConfidence'] as num? ?? 1).toDouble(),aiSuggestedCategory:(m['aiSuggestedCategory']??'').toString(),needsReview:m['needsReview']==true);}
 }
 class AuthGate extends StatelessWidget {
  const AuthGate({super.key});
@@ -169,7 +169,7 @@ class _HomeState extends State<Home>{
  );
  Widget quick(String label,IconData icon,VoidCallback onTap)=>Expanded(child:InkWell(onTap:onTap,borderRadius:BorderRadius.circular(15),child:Container(padding:const EdgeInsets.all(10),decoration:BoxDecoration(color:Colors.white,border:Border.all(color:const Color(0xFFE1E9E4)),borderRadius:BorderRadius.circular(15)),child:Column(children:[Icon(icon,color:green,size:27),const SizedBox(height:6),Text(label,textAlign:TextAlign.center,style:const TextStyle(fontSize:10,fontWeight:FontWeight.w700))]))));
  Widget title(String t,String action,VoidCallback cb)=>Row(children:[Expanded(child:Text(t,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w900))),TextButton(onPressed:cb,child:Text(action))]);
- Widget tile(Txn t)=>Card(color:Colors.white,elevation:0,child:ListTile(onTap:()=>edit(t),leading:CircleAvatar(backgroundColor:t.income?mint:const Color(0xFFFFF1E7),child:Icon(t.income?Icons.south_west:Icons.north_east,color:t.income?green:Colors.deepOrange)),title:Text(t.title,style:const TextStyle(fontWeight:FontWeight.w800)),subtitle:Text(t.category+' • '+DateFormat('dd MMM').format(t.date)+' • '+t.source+(t.categorySource.startsWith('AI')?' • AI '+(t.aiConfidence*100).round().toString()+'%':'')+(t.needsReview?' • Review':''),style:const TextStyle(fontSize:10,color:Colors.blueGrey)),trailing:Text((t.income?'+':'−')+fmt.format(t.amount),style:TextStyle(fontWeight:FontWeight.w800,color:t.income?green:ink))));
+ Widget tile(Txn t)=>Card(color:Colors.white,elevation:0,child:ListTile(onTap:()=>edit(t),leading:CircleAvatar(backgroundColor:t.income?mint:const Color(0xFFFFF1E7),child:Icon(t.income?Icons.south_west:Icons.north_east,color:t.income?green:Colors.deepOrange)),title:Text(t.title,style:const TextStyle(fontWeight:FontWeight.w800)),subtitle:Text(t.category+' • '+DateFormat('dd MMM').format(t.date)+' • '+t.source+(t.categorySource.startsWith('AI')?' • AI '+(t.aiConfidence*100).round().toString()+'%':'')+(t.needsReview?' • Review'+(t.aiSuggestedCategory.isNotEmpty?' (suggested '+t.aiSuggestedCategory+')':''):''),style:const TextStyle(fontSize:10,color:Colors.blueGrey)),trailing:Text((t.income?'+':'−')+fmt.format(t.amount),style:TextStyle(fontWeight:FontWeight.w800,color:t.income?green:ink))));
  Widget transactions()=>StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:ref.orderBy('date',descending:true).limit(500).snapshots(),builder:(c,s){final list=(s.data?.docs??[]).map(Txn.doc).where((t)=>(filter=='All'||(filter=='Income'?t.income:!t.income))&&(t.title+' '+t.category+' '+t.note).toLowerCase().contains(search.toLowerCase())).toList();return ListView(padding:const EdgeInsets.all(16),children:[const Text('Transactions',style:TextStyle(fontSize:24,fontWeight:FontWeight.w900)),const SizedBox(height:10),TextField(onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search transactions')),Wrap(spacing:8,children:['All','Expense','Income'].map((v)=>ChoiceChip(label:Text(v),selected:filter==v,onSelected:(_)=>setState(()=>filter=v))).toList()),...list.map(tile)]);});
  Widget reports()=>StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(stream:ref.orderBy('date',descending:true).limit(500).snapshots(),builder:(c,s){
   final all=(s.data?.docs??[]).map(Txn.doc).toList();
@@ -390,7 +390,7 @@ Future<void> analyzePdfWithAi() async {
       builder: (ctx) => AlertDialog(
         title: const Text('AI reading for this PDF'),
         content: const Text(
-          'The normal PDF parser could not reliably identify the transaction table. To try AI extraction, Nexora will send extracted PDF text (which can include account details, transaction descriptions, dates and balances) to Google Gemini through Firebase AI Logic. The PDF file itself is not uploaded by this fallback. This may expose sensitive financial information to the AI service. Continue only if you consent.',
+          'The normal PDF parser could not reliably identify the transaction table. To try AI extraction, Nexora will send extracted PDF text (which can include account details, transaction descriptions, dates and balances) to Google Gemini through Firebase AI Logic. The PDF file itself is not uploaded by this fallback. Gemini will also categorise the extracted transactions. This may expose sensitive financial information to the AI service. Continue only if you consent.',
         ),
         actions: [
           TextButton(
@@ -587,6 +587,7 @@ ${jsonEncode(payload)}
               ? rawConfidence.toDouble().clamp(0.0, 1.0).toDouble()
               : 0.0;
           tx.aiConfidence = confidence;
+          tx.aiSuggestedCategory = category;
           tx.categorySource = 'AI';
           tx.needsReview = confidence < 0.70 ||
               category == 'Review Required' ||
@@ -599,6 +600,7 @@ ${jsonEncode(payload)}
         for (final tx in batch) {
           tx.categorySource = 'Rule fallback';
           tx.aiConfidence = 0.0;
+          tx.aiSuggestedCategory = '';
           tx.needsReview = true;
           tx.category = autoCat(tx.title, tx.income);
           if (tx.category == 'Other') tx.category = 'Review Required';
@@ -637,6 +639,7 @@ ${jsonEncode(payload)}
       tx.category = autoCat(tx.title, tx.income);
       tx.categorySource = 'Rule fallback';
       tx.aiConfidence = 0.0;
+      tx.aiSuggestedCategory = '';
       tx.needsReview = tx.category == 'Other';
       if (tx.needsReview) tx.category = 'Review Required';
       tx.ledger = tx.income ? 'Income Account' : 'Personal Expenses';
