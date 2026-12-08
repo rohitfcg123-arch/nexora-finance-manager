@@ -419,11 +419,11 @@ Future<void> analyzePdfWithAi() async {
     }
 
     final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-2.5-flash');
-    final lines = statementText.split(RegExp(r'\\r?\\n'));
+    final lines = statementText.split(RegExp(r'\r?\n'));
     final chunks = <String>[];
     var buffer = StringBuffer();
     for (final line in lines) {
-      if (buffer.length + line.length > 9000 && buffer.isNotEmpty) {
+      if (buffer.length + line.length > 9000 && buffer.length > 0) {
         chunks.add(buffer.toString());
         buffer = StringBuffer();
       }
@@ -479,9 +479,10 @@ ${chunks[chunkIndex]}
         }
         if (date == null) continue;
 
-        final normalized = narration.toLowerCase().replaceAll(RegExp(r'\\s+'), ' ').trim();
+        final normalized = narration.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
         final fingerprint = '${DateFormat('yyyy-MM-dd').format(date)}|$normalized|${amount.toStringAsFixed(2)}|$income';
-        final id = 'ai_stmt_${base64Url.encode(utf8.encode(fingerprint)).replaceAll('=', '')}';
+        final encodedId = base64Url.encode(utf8.encode(fingerprint)).replaceAll('=', '');
+        final id = 'ai_stmt_${encodedId.substring(0, encodedId.length > 180 ? 180 : encodedId.length)}';
         found.putIfAbsent(
           id,
           () => Txn(
