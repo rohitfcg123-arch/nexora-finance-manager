@@ -354,7 +354,7 @@ Future<void> analyzePdfWithAi() async {
                 }
                 refresh(() { loading = true; error = null; });
                 try {
-                  final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-3.8-flash');
+                  final model = FirebaseAI.googleAI().generativeModel(model: 'gemini-2.5-flash');
                   final response = await model.generateContent([
                     Content.multi([
                       InlineDataPart('application/pdf', bytes),
@@ -482,7 +482,7 @@ ${chunks[chunkIndex]}
         final normalized = narration.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
         final fingerprint = '${DateFormat('yyyy-MM-dd').format(date)}|$normalized|${amount.toStringAsFixed(2)}|$income';
         final encodedId = base64Url.encode(utf8.encode(fingerprint)).replaceAll('=', '');
-        final id = 'ai_stmt_${encodedId.substring(0, encodedId.length > 180 ? 180 : encodedId.length)}';
+        final id = 'stmt_${encodedId.substring(0, encodedId.length > 180 ? 180 : encodedId.length)}';
         found.putIfAbsent(
           id,
           () => Txn(
@@ -796,7 +796,7 @@ Future<void> importFile() async {
                         ),
                         title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                         subtitle: Text(
-                          '${dateFmt.format(t.date)} • ${t.income ? 'Credit' : 'Debit'} • ${t.category} • ${t.categorySource == 'AI' ? 'AI ${(t.aiConfidence * 100).round()}%' : t.categorySource}${t.needsReview ? ' • REVIEW' : ''}',
+                          '${dateFmt.format(t.date)} • ${t.income ? 'Credit' : 'Debit'} • ${t.category} • ${t.categorySource == 'AI' ? 'AI ${(t.aiConfidence * 100).round()}%' : t.categorySource}${t.needsReview ? ' • REVIEW${t.aiSuggestedCategory.isNotEmpty ? ' (suggested ${t.aiSuggestedCategory})' : ''}' : ''}',
                         ),
                         trailing: Text(fmt.format(t.amount)),
                       );
